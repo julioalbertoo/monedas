@@ -360,6 +360,8 @@ function renderResults(ranked, total, strategy, clues) {
   more.onclick = showMore;
   showMore();
   document.getElementById("results-add-side").hidden = !canAddSide();
+  // Con muchas parecidas y una sola cara, se propone arriba hacer la foto de la otra.
+  document.getElementById("results-side-tip").hidden = !(canAddSide() && many > RESULTS_FIRST);
   document.getElementById("results-clues-json").textContent = JSON.stringify(clues, null, 2);
   if (activeView() !== "results") pushNav();
   showView("results");
@@ -1062,6 +1064,7 @@ function initCapture() {
       document.getElementById("results-summary").textContent = "Escribe lo que se lee en la moneda y pulsa «Buscar».";
       document.getElementById("results-more").hidden = true;
       document.getElementById("results-add-side").hidden = true;
+      document.getElementById("results-side-tip").hidden = true;
       document.getElementById("results-clues-json").textContent = JSON.stringify(lastClues, null, 2);
       document.getElementById("results-manual").hidden = false;
       pushNav();

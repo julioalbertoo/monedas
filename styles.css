@@ -1090,6 +1090,16 @@ body.typing .tabbar {
 
 /* ---------- ¿Cuánto vale? ---------- */
 
+.side-tip {
+  margin-bottom: 20px;
+  border-color: #a9dfc4;
+  background: #f3fbf7;
+}
+
+.side-tip p:not(.panel-title) {
+  margin: 6px 0 0;
+}
+
 .price-panel {
   border-color: #a9dfc4;
   background: #f3fbf7;

@@ -14,20 +14,20 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="styles.css?v=1.4.0">
+  <link rel="stylesheet" href="styles.css?v=1.5.0">
   <!-- Al publicar, sustituye la versión en TODO este archivo; cada módulo nuevo debe añadirse aquí. -->
   <script type="importmap">
     {
       "imports": {
-        "./config.js": "./config.js?v=1.4.0",
-        "./auth.js": "./auth.js?v=1.4.0",
-        "./ai.js": "./ai.js?v=1.4.0",
-        "./numista.js": "./numista.js?v=1.4.0",
-        "./imaging.js": "./imaging.js?v=1.4.0",
-        "./scoring.js": "./scoring.js?v=1.4.0",
-        "./history.js": "./history.js?v=1.4.0",
-        "./flags.js": "./flags.js?v=1.4.0",
-        "./translate.js": "./translate.js?v=1.4.0"
+        "./config.js": "./config.js?v=1.5.0",
+        "./auth.js": "./auth.js?v=1.5.0",
+        "./ai.js": "./ai.js?v=1.5.0",
+        "./numista.js": "./numista.js?v=1.5.0",
+        "./imaging.js": "./imaging.js?v=1.5.0",
+        "./scoring.js": "./scoring.js?v=1.5.0",
+        "./history.js": "./history.js?v=1.5.0",
+        "./flags.js": "./flags.js?v=1.5.0",
+        "./translate.js": "./translate.js?v=1.5.0"
       }
     }
   </script>
@@ -35,7 +35,7 @@
 <body>
   <header class="app-header">
     <h1><span class="logo-coin" aria-hidden="true"></span>Monedas</h1>
-    <p class="app-version">v1.4.0</p>
+    <p class="app-version">v1.5.0</p>
   </header>
 
   <main id="app">
@@ -103,6 +103,11 @@
     <section id="view-results" class="view">
       <h2>¿Es alguna de estas?</h2>
       <p id="results-summary" class="results-summary"></p>
+      <div id="results-side-tip" class="panel side-tip" hidden>
+        <p class="panel-title">🔄 ¿Me enseñas la otra cara?</p>
+        <p>Hay muchas parecidas. Con las dos caras suelo acertar mejor.</p>
+        <label class="btn btn-soft btn-mint" for="capture-side-input">📷 Hacer foto de la otra cara</label>
+      </div>
       <div id="results-list"></div>
       <button type="button" id="results-more" class="secondary" hidden></button>
 
@@ -149,6 +154,6 @@
     <button type="button" data-view="settings"><span aria-hidden="true">⚙️</span>Ajustes</button>
   </nav>
 
-  <script type="module" src="app.js?v=1.4.0"></script>
+  <script type="module" src="app.js?v=1.5.0"></script>
 </body>
 </html>
