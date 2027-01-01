@@ -94,7 +94,7 @@ Web estática (HTML + CSS + JavaScript sin frameworks). El inicio de sesión es 
 | `styles.css` | Estilos, pensados primero para el móvil (los de Vinilos, con una moneda en vez de un disco). |
 | `app.js` | El "director de orquesta": navegación y flujo foto → IA → Numista → «Mis monedas». También enseña las fotos de Numista: como Numista no siempre deja que otras webs las enseñen, si la foto no carga directa se pide a través de [wsrv.nl](https://wsrv.nl) o de [i0.wp.com](https://developer.wordpress.com/docs/photon/) (el servicio de imágenes de WordPress), que solo reciben el enlace público de la foto. |
 | `config.js` | Único sitio con direcciones, modelos de IA y nombres de lo que se guarda. |
-| `ai.js` | La IA: `identify(fotos)` devuelve las pistas de la moneda (país, valor, año…) a partir de una o dos fotos. Si un modelo de Gemini falla, prueba otros. |
+| `ai.js` | La IA: `identify(fotos)` devuelve las pistas de la moneda (país, valor, año…) a partir de una o dos fotos. Si un modelo de Gemini falla o tarda más de 4 segundos, pregunta a otro a la vez y se queda con la primera respuesta buena. |
 | `numista.js` | Búsquedas en Numista (país + valor + año → país + valor → texto libre), lista de países y ficha de cada moneda. Guarda en el móvil lo que no cambia, para ahorrar cupo. |
 | `scoring.js` | Puntúa cada candidato según las pistas que coinciden. |
 | `flags.js` | Bandera (emoji) de cada país a partir de su nombre, sin consultas. |

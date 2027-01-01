@@ -17,6 +17,10 @@ Gemela de `vinilos` (mismo estilo y misma forma de trabajar): foto de una moneda
 - `monedas-gemini` y `monedas-numista` (código en `supabase/functions`, desplegadas con `verify_jwt: false` porque comprueban ellas la sesión) solo dejan pasar a usuarios de la tabla `monedas_usuarios`. Devuelven la respuesta de fuera dentro de `{ status, body }`.
 - Si cambias una función, vuelve a desplegarla (y el `_shared/common.ts` con ella).
 
+## Gemini
+
+- `identify` (`ai.js`) pregunta primero al modelo ligero (1-3 s). Si falla o no contesta en 4 s, pregunta también al siguiente, a la vez, y gana la primera respuesta buena (máximo 15 s por modelo). El modelo grande iba primero hasta la 1.6.1: estaba saturado y las búsquedas tardaban más de 30 s.
+
 ## Numista
 
 - Plan gratuito: 2.000 consultas al mes. Cada búsqueda y cada ficha gasta una; las fichas y la lista de países se guardan en el móvil 30 días para ahorrar cupo. No añadas consultas sin necesidad.

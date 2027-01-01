@@ -70,8 +70,8 @@ export function toSpanish(texts) {
     const cache = readCache();
     const missing = [...new Set(texts.filter((t) => t && !(t in cache)))];
     if (missing.length) {
-      const { pingModel, primaryModel } = CONFIG.AI_PROVIDER;
-      for (const model of [pingModel, primaryModel]) {
+      const { pingModel, fallbackModel } = CONFIG.AI_PROVIDER;
+      for (const model of [pingModel, fallbackModel]) {
         try {
           const done = await askGemini(model, missing);
           missing.forEach((t, i) => (cache[t] = done[i]));

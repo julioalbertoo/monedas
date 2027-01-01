@@ -1049,7 +1049,7 @@ function initCapture() {
 
     const what = photos.length > 1 ? "las dos caras de tu moneda" : "tu moneda";
     let fallbackNote = "";
-    let startedAt = Date.now();
+    const startedAt = Date.now();
     const renderProgress = () => {
       if (run !== identifyRun) return;
       const seconds = Math.round((Date.now() - startedAt) / 1000);
@@ -1057,9 +1057,9 @@ function initCapture() {
     };
     const ticker = setInterval(renderProgress, 1000);
 
-    const result = await identify(photos, (model, previousFailure, retry) => {
-      fallbackNote = retry || previousFailure ? "Va un poco lento, sigo intentándolo. " : "";
-      startedAt = Date.now();
+    renderProgress();
+    const result = await identify(photos, () => {
+      fallbackNote = "Va un poco lento, sigo intentándolo. ";
       renderProgress();
     });
 

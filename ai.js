@@ -105,8 +105,10 @@ function describeError(status, bodyText) {
 
 // La llamada pasa por la función monedas-gemini, que añade la llave. Devuelve la respuesta de Gemini
 // con la misma forma que fetch (ok, status, text) para tratarla igual que antes.
-async function postChat(body, timeoutMs) {
+// signal (opcional): para dejarla a medias si otro modelo ya ha contestado.
+async function postChat(body, timeoutMs, signal) {
   const controller = new AbortController();
+  if (signal) signal.addEventListener("abort", () => controller.abort());
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const { status, body: text } = await callFunction("monedas-gemini", { action: "chat", body }, controller.signal);
@@ -116,7 +118,7 @@ async function postChat(body, timeoutMs) {
   }
 }
 
-async function tryModel(model, images) {
+async function tryModel(model, images, signal) {
   let response;
   try {
     response = await postChat(
@@ -127,7 +129,8 @@ async function tryModel(model, images) {
         // Margen amplio: los modelos Flash "piensan" antes de responder y eso también consume tokens.
         max_tokens: 4096,
       },
-      MODEL_TIMEOUT_MS
+      MODEL_TIMEOUT_MS,
+      signal
     );
   } catch (err) {
     if (err && err.name === "AbortError") {
@@ -150,8 +153,6 @@ async function tryModel(model, images) {
       quotaError: response.status === 429,
       // 404: Google ha retirado ese modelo; se salta sin contar como fallo.
       notFound: response.status === 404,
-      // 5xx: saturado o caído un momento; merece la pena reintentar.
-      busy: response.status >= 500,
     };
   }
 
@@ -171,38 +172,81 @@ async function tryModel(model, images) {
   return { ok: true, data };
 }
 
-const BUSY_RETRIES = 2;
+// Si un modelo no ha contestado en este tiempo, se pregunta también al siguiente sin dejar de esperar al primero.
+const HEDGE_MS = 4000;
+const MAX_PARALLEL = 3;
 
-// images: lista con una o dos fotos (data URL) de la misma moneda.
-export async function identify(images, onAttempt) {
+// Pregunta a los modelos por orden y se queda con la primera respuesta buena. El siguiente entra
+// en cuanto uno falla o si el último lleva HEDGE_MS sin contestar.
+function race(models, images, attempts, onSlow) {
+  return new Promise((resolve) => {
+    const stopAll = new AbortController();
+    const queue = [...models];
+    let running = 0;
+    let timer = null;
+    let backupsAdded = false;
+    let done = false;
+
+    function finish(result) {
+      done = true;
+      clearTimeout(timer);
+      stopAll.abort();
+      resolve(result);
+    }
+
+    async function next() {
+      clearTimeout(timer);
+      if (done || running >= MAX_PARALLEL) return;
+      if (!queue.length && !backupsAdded) {
+        // La lista de respaldos se le pide a Google solo si hace falta.
+        backupsAdded = true;
+        running += 1;
+        queue.push(...(await backupModels()));
+        running -= 1;
+        if (done) return;
+      }
+      const model = queue.shift();
+      if (!model) {
+        if (!running) finish(null);
+        return;
+      }
+      running += 1;
+      timer = setTimeout(() => {
+        if (onSlow) onSlow();
+        next();
+      }, HEDGE_MS);
+      const result = await tryModel(model, images, stopAll.signal);
+      running -= 1;
+      if (done) return;
+      if (result.ok) {
+        finish({ ok: true, data: result.data, modelUsed: model, attempts });
+        return;
+      }
+      attempts.push({
+        model,
+        detail: result.detail,
+        quotaError: Boolean(result.quotaError),
+        notFound: Boolean(result.notFound),
+      });
+      if (result.stop) {
+        // Con la llave mal o sin sesión, ningún modelo va a funcionar: no se gasta tiempo en el resto.
+        finish({ ok: false, reason: result.detail, authError: result.sessionError, attempts });
+        return;
+      }
+      if (onSlow) onSlow();
+      next();
+    }
+
+    next();
+  });
+}
+
+// images: lista con una o dos fotos (data URL) de la misma moneda. onSlow: avisa de que va más lento de lo normal.
+export async function identify(images, onSlow) {
   const { primaryModel, fallbackModel } = CONFIG.AI_PROVIDER;
-  const models = [primaryModel, fallbackModel, ...(await backupModels())];
   const attempts = [];
-  for (const [index, model] of models.entries()) {
-    if (onAttempt) onAttempt(model, attempts.at(-1)?.detail, 0);
-    let result = await tryModel(model, images);
-    if (result.stop) {
-      // Con la llave mal o sin sesión, ningún modelo va a funcionar: no se gasta tiempo en el resto.
-      return { ok: false, reason: result.detail, authError: result.sessionError, attempts: [...attempts, { model, detail: result.detail }] };
-    }
-    // Si Gemini está saturado (suele durar segundos), se espera un poco y se reintenta hasta 2 veces.
-    // Solo con el modelo principal: con los de respaldo es más rápido pasar al siguiente.
-    const retries = index === 0 ? BUSY_RETRIES : 0;
-    for (let retry = 1; retry <= retries && result.busy; retry += 1) {
-      if (onAttempt) onAttempt(model, attempts.at(-1)?.detail, retry);
-      await new Promise((resolve) => setTimeout(resolve, retry * 4000));
-      result = await tryModel(model, images);
-    }
-    if (result.ok) {
-      return { ok: true, data: result.data, modelUsed: model, attempts };
-    }
-    attempts.push({
-      model,
-      detail: result.detail,
-      quotaError: Boolean(result.quotaError),
-      notFound: Boolean(result.notFound),
-    });
-  }
+  const result = await race([primaryModel, fallbackModel], images, attempts, onSlow);
+  if (result) return result;
   const counted = attempts.filter((a) => !a.notFound);
   if (counted.length && counted.every((a) => a.quotaError)) {
     return {

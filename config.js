@@ -7,8 +7,9 @@ export const CONFIG = {
   },
   AI_PROVIDER: {
     // Google Gemini (formato compatible con OpenAI), siempre a través de la función monedas-gemini.
-    primaryModel: "gemini-flash-latest",
-    fallbackModel: "gemini-flash-lite-latest",
+    // Primero el ligero: contesta en 1-3 s. El grande suele estar saturado y tarda 10-30 s (medido en enero de 2027).
+    primaryModel: "gemini-flash-lite-latest",
+    fallbackModel: "gemini-flash-latest",
     // Más respaldos si los dos de arriba fallan. Cada modelo tiene su propio cupo gratuito.
     // La app pregunta a Google qué modelos hay y añade los Flash y Gemma que encuentre;
     // estos van primero si existen, y se usan tal cual si Google no da la lista.
