@@ -981,6 +981,21 @@ input[type="text"]:focus {
   font-size: 0.92rem !important;
 }
 
+.history-metal {
+  display: table;
+  margin-top: 6px;
+  padding: 2px 11px;
+  border-radius: 999px;
+  background: var(--butter);
+  color: var(--butter-text);
+  font-size: 0.92rem;
+  font-weight: 800;
+}
+
+.history-metal[hidden] {
+  display: none;
+}
+
 .history-price {
   display: block;
   margin-top: 4px;

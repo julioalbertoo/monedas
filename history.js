@@ -25,12 +25,13 @@ export function addToHistory(entry) {
   save(items);
 }
 
-// Precio de la moneda para el listado (ver priceSummary en app.js). No cambia el orden ni la fecha.
-export function setHistoryPrice(typeId, price) {
+// Datos que se añaden después para el listado: { price } (ver priceSummary en app.js) o { metal }.
+// No cambia el orden ni la fecha.
+export function updateHistoryItem(typeId, fields) {
   const items = getHistory();
   const item = items.find((i) => String(i.type_id) === String(typeId));
   if (!item) return;
-  item.price = price;
+  Object.assign(item, fields);
   save(items);
 }
 

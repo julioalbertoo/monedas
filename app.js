@@ -6,7 +6,7 @@ import { prepareImage } from "./imaging.js";
 import { rankCandidates } from "./scoring.js";
 import { withFlag } from "./flags.js";
 import { cachedSpanish, translateMarked } from "./translate.js";
-import { getHistory, addToHistory, removeFromHistory, clearHistory, isInHistory, setHistoryPrice } from "./history.js";
+import { getHistory, addToHistory, removeFromHistory, clearHistory, isInHistory, updateHistoryItem } from "./history.js";
 
 // Mensajes sencillos (la usuaria es una persona mayor): sin detalles de cómo se busca por dentro.
 const SEARCH_STEP_LABELS = {
@@ -779,6 +779,8 @@ async function openDetail(candidate, { returnView = "results" } = {}) {
       reverseThumb: (coin && coin.reverse?.thumbnail) || candidate.reverseThumb || "",
       // El año leído en la foto: luego «¿Cuánto vale?» lo elige solo.
       year: detailYear ? String(detailYear) : "",
+      // Si la ficha no llegó, se buscará al abrir «Mis monedas».
+      metal: coin ? shortMetal(coin.composition) : undefined,
     });
     if (request === detailRequest) savedNote.textContent = alreadyOwned ? "🪙 Ya estaba en tu colección" : "✓ Guardada en «Mis monedas»";
   } catch {
@@ -829,31 +831,48 @@ function showHistoryPrice(node, price) {
   node.textContent = year ? `${range} (${year})` : range;
 }
 
-// Los precios que faltan se piden de uno en uno y solo de las monedas que se ven en pantalla.
-// Cada uno gasta 2 consultas una sola vez: se guarda con la moneda.
-let priceQueue = Promise.resolve();
+// El metal y el precio que faltan se piden de uno en uno y solo de las monedas que se ven en pantalla.
+// Se guardan con la moneda: el precio gasta 2 consultas y el metal 1 (0 si su ficha está en el móvil), una sola vez.
+let extrasQueue = Promise.resolve();
 
-const priceObserver = new IntersectionObserver((entries) => {
+const extrasObserver = new IntersectionObserver((entries) => {
   for (const { isIntersecting, target } of entries) {
     if (!isIntersecting) continue;
-    priceObserver.unobserve(target);
-    priceQueue = priceQueue.then(() => loadHistoryPrice(target));
+    extrasObserver.unobserve(target);
+    extrasQueue = extrasQueue.then(() => loadHistoryExtras(target));
   }
 });
 
-async function loadHistoryPrice(node) {
+// Sin conexión o sin cupo se deja en blanco y se vuelve a intentar la próxima vez que se abra la lista.
+async function loadHistoryExtras(wrapper) {
   // Si ya se ha salido de la lista, no se gasta cupo: se pedirá al volver.
-  if (!node.isConnected || activeView() !== "collection") return;
-  const item = getHistory().find((i) => String(i.type_id) === node.dataset.typeId);
+  const pending = () => wrapper.isConnected && activeView() === "collection";
+  const item = pending() && getHistory().find((i) => String(i.type_id) === wrapper.dataset.typeId);
   if (!item) return;
-  try {
-    const price = item.price || (await priceSummary(item.type_id, item.year));
-    if (!item.price) setHistoryPrice(item.type_id, price);
-    showHistoryPrice(node, price);
-  } catch {
-    // Sin conexión o sin cupo: se deja en blanco y se vuelve a intentar la próxima vez que se abra la lista.
-    node.textContent = "";
+  if (item.metal === undefined) {
+    try {
+      const metal = shortMetal((await getType(item.type_id)).composition);
+      updateHistoryItem(item.type_id, { metal });
+      showHistoryMetal(wrapper.querySelector(".history-metal"), metal);
+    } catch {
+      // se sigue con el precio
+    }
   }
+  if (!item.price && pending()) {
+    const node = wrapper.querySelector(".history-price");
+    try {
+      const price = await priceSummary(item.type_id, item.year);
+      updateHistoryItem(item.type_id, { price });
+      showHistoryPrice(node, price);
+    } catch {
+      node.textContent = "";
+    }
+  }
+}
+
+function showHistoryMetal(node, metal) {
+  node.textContent = metal || "";
+  node.hidden = !metal;
 }
 
 function renderHistoryItem(item) {
@@ -865,15 +884,15 @@ function renderHistoryItem(item) {
   open.append(trEl("span", "history-title", item.title));
   const meta = [item.issuer && withFlag(item.issuer), item.years].filter(Boolean).join(" · ");
   if (meta) open.append(el("span", "history-meta", meta));
-  const price = el("span", "history-price", "Buscando precio…");
-  if (item.price) {
-    showHistoryPrice(price, item.price);
-  } else {
-    price.classList.add("history-price--none");
-    price.dataset.typeId = String(item.type_id);
-    priceObserver.observe(price);
+  const metal = el("span", "history-metal");
+  showHistoryMetal(metal, item.metal);
+  const price = el("span", "history-price history-price--none", "Buscando precio…");
+  if (item.price) showHistoryPrice(price, item.price);
+  open.append(metal, price);
+  if (!item.price || item.metal === undefined) {
+    wrapper.dataset.typeId = String(item.type_id);
+    extrasObserver.observe(wrapper);
   }
-  open.append(price);
   open.addEventListener("click", () => openDetail(historyItemToCandidate(item), { returnView: "collection" }));
 
   wrapper.append(open);
@@ -891,7 +910,7 @@ function renderCollection() {
       ? "1 moneda"
       : `${items.length} monedas`;
   const grid = document.getElementById("history-grid");
-  priceObserver.disconnect();
+  extrasObserver.disconnect();
   grid.replaceChildren(...items.map(renderHistoryItem));
   translateMarked(grid);
 }
