@@ -6,6 +6,7 @@ Gemela de `vinilos` (mismo estilo y misma forma de trabajar): foto de una moneda
 
 - La versión vive solo en `index.html`: en la cabecera (`.app-version`) y como `?v=` en `styles.css`, `app.js` y el import map. Al publicar, sustituye la versión en **todas** sus apariciones de ese archivo.
 - El `?v=` evita que Safari (caché de 10 min de GitHub Pages) siga usando JS/CSS antiguos. Todo módulo `.js` nuevo debe añadirse al import map.
+- `update.js` recarga la app sola cuando hay otra versión publicada: la lee del `.app-version` de `index.html`, así que sin subir la versión nadie recibe el cambio.
 - Publica siempre en `main` al terminar y probar un cambio, sin preguntar (lo pidió el usuario).
 - Sube la versión en **cada** push a `main`, para que el usuario compruebe en el móvil qué versión está probando.
 - Desde `1.0.0` (MVP terminado), formato semver: `1.0.<n>` para arreglos y `1.<m>.0` para funciones nuevas.

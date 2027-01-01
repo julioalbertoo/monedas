@@ -7,6 +7,7 @@ import { rankCandidates } from "./scoring.js";
 import { withFlag } from "./flags.js";
 import { cachedSpanish, translateMarked } from "./translate.js";
 import { getHistory, addToHistory, removeFromHistory, clearHistory, isInHistory, updateHistoryItem } from "./history.js";
+import { checkForUpdate, viewBeforeUpdate } from "./update.js";
 
 // Mensajes sencillos (la usuaria es una persona mayor): sin detalles de cómo se busca por dentro.
 const SEARCH_STEP_LABELS = {
@@ -76,6 +77,7 @@ function showView(name) {
   for (const tab of document.querySelectorAll("#tabbar button")) {
     tab.classList.toggle("active", tab.dataset.view === tabFor(name));
   }
+  updateApp();
 }
 
 // Pestaña de la barra inferior que se marca: la ficha, en la pestaña desde la que se abrió.
@@ -175,7 +177,9 @@ function coinImg(className, sources, alt = "", failedText = "Foto no disponible"
 
 async function showSignedIn(user) {
   document.getElementById("settings-user").textContent = `👤 Has entrado como ${user.email}`;
-  showView("capture");
+  // Tras actualizarse sola, la app vuelve a la pestaña en la que estaba.
+  const before = viewBeforeUpdate();
+  showView(["collection", "settings"].includes(before) ? before : "capture");
 }
 
 async function logout() {
@@ -1261,6 +1265,40 @@ function initCapture() {
   return resetCapture;
 }
 
+// ---------- Actualización automática ----------
+
+// Cámara o galería abiertas: al volver llega la foto, y recargar la perdería.
+let pickingPhoto = false;
+
+// Solo se recarga si no se pierde nada: ni una foto a medias, ni unos resultados, ni algo escrito.
+function canReload() {
+  const view = activeView();
+  if (pickingPhoto || SUB_VIEWS.includes(view)) return false;
+  if (photos.length && (view === "capture" || !identified)) return false;
+  return !["login-email", "login-password"].some((id) => document.getElementById(id).value);
+}
+
+function updateApp() {
+  checkForUpdate(canReload, activeView);
+}
+
+function initAutoUpdate() {
+  for (const input of document.querySelectorAll('input[type="file"]')) {
+    input.addEventListener("click", () => (pickingPhoto = true));
+    input.addEventListener("cancel", () => (pickingPhoto = false));
+    // Un margen para que la foto elegida termine de prepararse.
+    input.addEventListener("change", () => setTimeout(() => (pickingPhoto = false), 5000));
+  }
+  // Al volver a la app (estaba en segundo plano o guardada por el navegador).
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") updateApp();
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) updateApp();
+  });
+}
+
+initAutoUpdate();
 initTabbar();
 initTypingMode();
 initLogin();

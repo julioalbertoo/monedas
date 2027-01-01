@@ -54,7 +54,7 @@ Es como un portero: tú le enseñas tu carné (usuario y contraseña) y él, que
 2. Recomendado: **añádela a la pantalla de inicio** (Compartir → Añadir a pantalla de inicio).
 3. Ábrela desde el nuevo icono y entra una vez con tu usuario: la app de la pantalla de inicio guarda sus datos aparte de Safari.
 
-Debajo del título verás la versión (por ejemplo `v1.0.0`). Sirve para comprobar que tienes la última.
+Debajo del título verás la versión (por ejemplo `v1.0.0`). Sirve para comprobar que tienes la última. La app se actualiza sola al abrirla o al volver a ella.
 
 ---
 
@@ -70,7 +70,7 @@ Debajo del título verás la versión (por ejemplo `v1.0.0`). Sirve para comprob
 | "No se pudo contactar con Numista" | Comprueba la conexión a internet y vuelve a probar. |
 | Una foto dice "No carga: toca para verla" | La foto está en Numista pero no se pudo enseñar dentro de la web. Tócala para verla en Numista. |
 | "No encontré esta moneda en Numista" | Añade la otra cara, haz la foto más de frente o busca escribiendo. |
-| No ves cambios recientes | Comprueba la versión bajo el título y recarga la página. |
+| No ves cambios recientes | La app se actualiza sola al abrirla, al volver a ella o al cambiar de pestaña. Si no, comprueba la versión bajo el título y recarga la página. |
 
 ---
 
@@ -90,6 +90,7 @@ Web estática (HTML + CSS + JavaScript sin frameworks). El inicio de sesión es 
 
 | Archivo | Qué hace |
 |---|---|
+| `update.js` | Mira si hay una versión nueva publicada y recarga la página sola, sin perder una foto a medias. |
 | `index.html` | Todas las pantallas. También guarda el número de versión. |
 | `styles.css` | Estilos, pensados primero para el móvil (los de Vinilos, con una moneda en vez de un disco). |
 | `app.js` | El "director de orquesta": navegación y flujo foto → IA → Numista → «Mis monedas». También enseña las fotos de Numista: como Numista no siempre deja que otras webs las enseñen, si la foto no carga directa se pide a través de [wsrv.nl](https://wsrv.nl) o de [i0.wp.com](https://developer.wordpress.com/docs/photon/) (el servicio de imágenes de WordPress), que solo reciben el enlace público de la foto. |
