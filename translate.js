@@ -2,7 +2,7 @@
 // aunque se le pida en castellano. Gemini los traduce de una vez y cada traducción se guarda en el móvil:
 // un nombre ya traducido sale al momento y no vuelve a gastar nada. No gasta cupo de Numista.
 import { CONFIG } from "./config.js";
-import { callFunction } from "./auth.js";
+import { callFunction, db } from "./auth.js";
 
 const KEY = CONFIG.STORAGE_KEYS.titleCache;
 const MAX_ITEMS = 2000;
@@ -62,13 +62,37 @@ async function askGemini(model, texts) {
   return list.map((t, i) => (typeof t === "string" && t.trim() ? t.trim() : texts[i]));
 }
 
+// Traducciones compartidas entre todos los usuarios (tabla monedas.traducciones). Si falla, se pide a Gemini.
+async function sharedTranslations(texts) {
+  try {
+    const { data } = await db.from("traducciones").select("original, es").in("original", texts);
+    return data || [];
+  } catch {
+    return [];
+  }
+}
+
+async function share(texts, done) {
+  try {
+    const rows = texts.map((original, i) => ({ original, es: done[i] }));
+    await db.from("traducciones").upsert(rows, { onConflict: "original", ignoreDuplicates: true });
+  } catch {
+    // Otro móvil la volverá a pedir, no pasa nada.
+  }
+}
+
 // Devuelve un Map texto → traducción. Si Gemini falla, se quedan en inglés.
 let pending = Promise.resolve();
 export function toSpanish(texts) {
   // De una en una: si llegan dos listas a la vez, la segunda aprovecha lo que ha traducido la primera.
   const run = pending.then(async () => {
     const cache = readCache();
-    const missing = [...new Set(texts.filter((t) => t && !(t in cache)))];
+    let missing = [...new Set(texts.filter((t) => t && !(t in cache)))];
+    if (missing.length) {
+      for (const { original, es } of await sharedTranslations(missing)) cache[original] = es;
+      writeCache(cache);
+      missing = missing.filter((t) => !(t in cache));
+    }
     if (missing.length) {
       const { pingModel, fallbackModel } = CONFIG.AI_PROVIDER;
       for (const model of [pingModel, fallbackModel]) {
@@ -76,6 +100,7 @@ export function toSpanish(texts) {
           const done = await askGemini(model, missing);
           missing.forEach((t, i) => (cache[t] = done[i]));
           writeCache(cache);
+          share(missing, done);
           break;
         } catch {
           // Se prueba con el otro modelo; si también falla, se queda en inglés.

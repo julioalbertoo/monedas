@@ -5,6 +5,8 @@ const { url, publishableKey } = CONFIG.SUPABASE;
 
 // Sesión de Supabase: se guarda en el móvil y se renueva sola mientras se usa la app.
 const supabase = createClient(url, publishableKey);
+// Tablas de la app (esquema «monedas»). Cada usuario solo ve sus filas.
+export const db = supabase.schema("monedas");
 
 export async function currentUser() {
   const { data } = await supabase.auth.getSession();

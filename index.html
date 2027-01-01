@@ -14,21 +14,22 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap">
-  <link rel="stylesheet" href="styles.css?v=1.10.0">
+  <link rel="stylesheet" href="styles.css?v=1.11.0">
   <!-- Al publicar, sustituye la versión en TODO este archivo; cada módulo nuevo debe añadirse aquí. -->
   <script type="importmap">
     {
       "imports": {
-        "./config.js": "./config.js?v=1.10.0",
-        "./auth.js": "./auth.js?v=1.10.0",
-        "./ai.js": "./ai.js?v=1.10.0",
-        "./numista.js": "./numista.js?v=1.10.0",
-        "./imaging.js": "./imaging.js?v=1.10.0",
-        "./scoring.js": "./scoring.js?v=1.10.0",
-        "./history.js": "./history.js?v=1.10.0",
-        "./flags.js": "./flags.js?v=1.10.0",
-        "./translate.js": "./translate.js?v=1.10.0",
-        "./update.js": "./update.js?v=1.10.0"
+        "./config.js": "./config.js?v=1.11.0",
+        "./auth.js": "./auth.js?v=1.11.0",
+        "./ai.js": "./ai.js?v=1.11.0",
+        "./numista.js": "./numista.js?v=1.11.0",
+        "./imaging.js": "./imaging.js?v=1.11.0",
+        "./scoring.js": "./scoring.js?v=1.11.0",
+        "./history.js": "./history.js?v=1.11.0",
+        "./flags.js": "./flags.js?v=1.11.0",
+        "./translate.js": "./translate.js?v=1.11.0",
+        "./update.js": "./update.js?v=1.11.0",
+        "./sync.js": "./sync.js?v=1.11.0"
       }
     }
   </script>
@@ -36,7 +37,7 @@
 <body>
   <header class="app-header">
     <h1><span class="logo-coin" aria-hidden="true"></span>Monedas</h1>
-    <p class="app-version">v1.10.0</p>
+    <p class="app-version">v1.11.0</p>
   </header>
 
   <main id="app">
@@ -150,6 +151,7 @@
       </div>
       <p id="collection-sort-status" class="status loading" hidden></p>
       <div id="history-grid" class="history-grid"></div>
+      <p id="collection-sync" class="sync-note" role="status"></p>
       <button type="button" id="history-clear" class="ghost danger" hidden>Borrar todas mis monedas</button>
     </section>
   </main>
@@ -160,6 +162,6 @@
     <button type="button" data-view="settings"><span aria-hidden="true">⚙️</span>Ajustes</button>
   </nav>
 
-  <script type="module" src="app.js?v=1.10.0"></script>
+  <script type="module" src="app.js?v=1.11.0"></script>
 </body>
 </html>

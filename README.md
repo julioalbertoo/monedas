@@ -33,7 +33,9 @@ Para usar la web solo hace falta **entrar con tu email y contraseña**. Las llav
 
 Es como un portero: tú le enseñas tu carné (usuario y contraseña) y él, que tiene las llaves, te trae lo que pides.
 
-> Numista da **2.000 consultas al mes** en el plan gratuito, para todos los usuarios juntos. Cada identificación gasta entre 1 y 3, más 1 por cada candidato que se ve en la lista (para saber su metal: hasta 5, y más si pulsas «Ver más»); cada ficha nueva, 1; el precio, 2 la primera vez que se abre la ficha (los años de la moneda y el precio) y 1 más por cada otro año que elijas («Ver precios de otros años» mira hasta 6 cada vez que se pulsa). El precio de la lista **Mis monedas** gasta 2 por moneda, una sola vez. Las fichas ya vistas y la lista de países se guardan en el móvil 30 días y no gastan cupo.
+> Numista da **2.000 consultas al mes** en el plan gratuito, para todos los usuarios juntos. Cada identificación gasta entre 1 y 3, más 1 por cada candidato que se ve en la lista (para saber su metal: hasta 5, y más si pulsas «Ver más»); cada ficha nueva, 1; el precio, 2 la primera vez que se abre la ficha (los años de la moneda y el precio) y 1 más por cada otro año que elijas («Ver precios de otros años» mira hasta 6 cada vez que se pulsa). El precio de la lista **Mis monedas** gasta 2 por moneda, una sola vez. Las fichas ya vistas y la lista de países se guardan en el móvil 30 días y no gastan cupo; el servidor también guarda 30 días las fichas, años y precios, y los comparte entre todos los usuarios.
+
+**Mis monedas** se guardan en el móvil y se copian en tu cuenta: entrando con el mismo usuario se ven en cualquier dispositivo.
 
 ### Para quien gestiona la app (Supabase, proyecto Muscledex)
 
@@ -44,6 +46,7 @@ Es como un portero: tú le enseñas tu carné (usuario y contraseña) y él, que
   1. Crea el usuario en Supabase → Authentication → Users → **Add user** (email y contraseña, con «Auto Confirm User»).
   2. Añádelo a la lista de Monedas en el SQL Editor:
      `insert into monedas_usuarios (user_id) select id from auth.users where email = 'su@email.com';`
+- **Datos:** esquema `monedas`: `coleccion` (Mis monedas, cada usuario solo ve las suyas), `cache` (respuestas de Numista) y `traducciones`.
 - **Quitar el acceso:** `delete from monedas_usuarios where user_id = (select id from auth.users where email = 'su@email.com');`
 
 ---
@@ -99,11 +102,11 @@ Web estática (HTML + CSS + JavaScript sin frameworks). El inicio de sesión es 
 | `numista.js` | Búsquedas en Numista (país + valor + año → país + valor → texto libre), lista de países y ficha de cada moneda. Guarda en el móvil lo que no cambia, para ahorrar cupo. |
 | `scoring.js` | Puntúa cada candidato según las pistas que coinciden. |
 | `flags.js` | Bandera (emoji) de cada país a partir de su nombre, sin consultas. |
+| `history.js` y `sync.js` | «Mis monedas»: la lista del móvil y su copia en la cuenta. |
 | `translate.js` | Traduce al castellano con Gemini los nombres que Numista da en inglés («Ferdinand VII» → «Fernando VII»). Se guardan en el móvil: cada nombre se traduce una vez. |
 | `imaging.js` | Reduce la foto (lado largo ~1024 px) antes de enviarla a la IA. |
 | `auth.js` | Inicio y cierre de sesión (Supabase) y llamadas a las funciones `monedas-gemini` y `monedas-numista`. |
 | `supabase/functions/` | Las dos funciones del servidor: comprueban el usuario y llaman a Gemini y Numista con las llaves guardadas allí. |
-| `history.js` | «Mis monedas» (en el navegador). |
 
 **Versiones:** cada publicación sube el número de versión en `index.html`, que también se añade a las direcciones de los archivos (`app.js?v=1.0.0`). Así el móvil descarga siempre la versión nueva.
 

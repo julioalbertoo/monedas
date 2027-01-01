@@ -55,6 +55,11 @@ function interpretStatus(status, bodyText) {
 
 // La consulta pasa por la función monedas-numista, que añade la llave.
 async function numistaGet(path, params) {
+  return (await numistaGetDated(path, params)).data;
+}
+
+// at: cuándo dio Numista la respuesta (el servidor puede tenerla guardada de hace unos días).
+async function numistaGetDated(path, params) {
   const wait = lastRequestAt + MIN_GAP_MS - Date.now();
   if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
   lastRequestAt = Date.now();
@@ -77,7 +82,7 @@ async function numistaGet(path, params) {
     error.status = status;
     throw error;
   }
-  return JSON.parse(body);
+  return { data: JSON.parse(body), at: result.at || Date.now() };
 }
 
 // ---------- Países y emisores ----------
@@ -301,12 +306,21 @@ export async function getType(id) {
 // como las fichas: volver a mirar el precio no gasta cupo.
 const MAX_CACHED_PRICES = 300;
 
-async function cached(name, load) {
-  const cache = readJson(KEYS.priceCache, {});
-  const hit = cache[name];
+// load(old): pide el dato; old es el caducado, si lo hay. Con onFresh, el caducado se devuelve al momento
+// y el nuevo se pide por detrás: cuando llega se avisa con onFresh, y si falla se sigue con el que había.
+async function cached(name, load, onFresh) {
+  const hit = readJson(KEYS.priceCache, {})[name];
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.data;
+  const fresh = refreshCached(name, () => load(hit?.data));
+  if (!hit || !onFresh) return fresh;
+  fresh.then(onFresh).catch(() => {});
+  return hit.data;
+}
+
+async function refreshCached(name, load) {
   const data = await load();
-  cache[name] = { at: Date.now(), data };
+  const cache = readJson(KEYS.priceCache, {});
+  cache[name] = { at: data.at || Date.now(), data };
   const names = Object.keys(cache).sort((a, b) => cache[b].at - cache[a].at);
   for (const old of names.slice(MAX_CACHED_PRICES)) delete cache[old];
   writeJson(KEYS.priceCache, cache);
@@ -341,15 +355,16 @@ export function getIssues(typeId) {
   });
 }
 
-// Precio orientativo según el estado de conservación: { currency, prices: [{ grade, price }] }. 1 consulta.
-export function getPrices(typeId, issueId) {
-  return cached(`prices:${typeId}:${issueId}`, async () => {
-    const data = await numistaGet(`/types/${encodeURIComponent(typeId)}/issues/${encodeURIComponent(issueId)}/prices`, {
+// Precio orientativo según el estado de conservación: { currency, prices: [{ grade, price }], at }. 1 consulta.
+// onFresh (opcional): si el guardado ha caducado, se devuelve ese y aquí llega el nuevo.
+export function getPrices(typeId, issueId, onFresh) {
+  return cached(`prices:${typeId}:${issueId}`, async (old) => {
+    const { data, at } = await numistaGetDated(`/types/${encodeURIComponent(typeId)}/issues/${encodeURIComponent(issueId)}/prices`, {
       currency: "EUR",
     });
-    return {
-      currency: data.currency || "EUR",
-      prices: (data.prices || []).filter((p) => p && p.grade && Number(p.price) > 0),
-    };
-  });
+    const prices = (data.prices || []).filter((p) => p && p.grade && Number(p.price) > 0);
+    // Si Numista se queda sin precio, vale más el que había que ninguno.
+    if (!prices.length && old?.prices.length) return { ...old, at };
+    return { currency: data.currency || "EUR", prices, at };
+  }, onFresh);
 }

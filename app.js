@@ -6,7 +6,8 @@ import { prepareImage } from "./imaging.js";
 import { rankCandidates } from "./scoring.js";
 import { withFlag } from "./flags.js";
 import { cachedSpanish, translateMarked } from "./translate.js";
-import { getHistory, addToHistory, removeFromHistory, clearHistory, isInHistory, updateHistoryItem } from "./history.js";
+import { getHistory, addToHistory, removeFromHistory, clearHistory, isInHistory, updateHistoryItem, setHistoryUser } from "./history.js";
+import { startSync, stopSync, syncNow, syncState } from "./sync.js";
 import { checkForUpdate, viewBeforeUpdate } from "./update.js";
 
 // Mensajes sencillos (la usuaria es una persona mayor): sin detalles de cómo se busca por dentro.
@@ -177,12 +178,21 @@ function coinImg(className, sources, alt = "", failedText = "Foto no disponible"
 
 async function showSignedIn(user) {
   document.getElementById("settings-user").textContent = `👤 Has entrado como ${user.email}`;
+  setHistoryUser(user.id);
+  startSync(user.id, (changed) => {
+    if (activeView() !== "collection") return;
+    if (changed) renderCollection();
+    else showSyncState();
+  });
   // Tras actualizarse sola, la app vuelve a la pestaña en la que estaba.
   const before = viewBeforeUpdate();
   showView(["collection", "settings"].includes(before) ? before : "capture");
 }
 
 async function logout() {
+  // Lo que falte por subir se sube antes de salir, pero sin hacer esperar si no hay conexión.
+  await Promise.race([syncNow(), new Promise((resolve) => setTimeout(resolve, 3000))]);
+  stopSync();
   await signOut();
   document.getElementById("login-password").value = "";
   document.getElementById("login-status").textContent = "";
@@ -552,8 +562,11 @@ function otherYears(typeId, issue, issues) {
 async function showPrices(out, typeId, issue, issues) {
   const status = el("p", "status loading", "Buscando precios…");
   out.replaceChildren(status);
-  try {
-    const { currency, prices } = await getPrices(typeId, issue.id);
+  const request = {};
+  out.priceRequest = request;
+  const draw = ({ currency, prices }) => {
+    // Si mientras tanto se ha elegido otro año, este ya no se enseña.
+    if (out.priceRequest !== request) return;
     if (!prices.length) {
       out.replaceChildren(el("p", "price-note", `Numista no tiene precios de ${issue.year ? `${issue.year}` : "esta moneda"}.`), otherYears(typeId, issue, issues));
       return;
@@ -570,7 +583,12 @@ async function showPrices(out, typeId, issue, issues) {
       list,
       el("p", "price-note", "Son precios orientativos de coleccionista. Al venderla, suelen pagar bastante menos.")
     );
+  };
+  try {
+    // Con más de 30 días, se enseña el precio que había y se cambia por el nuevo cuando llega.
+    draw(await getPrices(typeId, issue.id, draw));
   } catch (err) {
+    if (out.priceRequest !== request) return;
     out.replaceChildren(status);
     status.classList.remove("loading");
     showError(status, `No he podido ver los precios: ${err.message}`, err.authError);
@@ -589,13 +607,13 @@ function chooseIssue(issues, myYear) {
 // low null: Numista no tiene precio. year: solo si no es seguro que sea el año de la moneda.
 async function priceSummary(typeId, myYear) {
   const issues = await getIssues(typeId);
-  if (!issues.length) return { low: null };
+  if (!issues.length) return { low: null, at: Date.now() };
   const { chosen, mine } = chooseIssue(issues, myYear);
-  const { currency, prices } = await getPrices(typeId, chosen.id);
-  if (!prices.length) return { low: null };
+  const { currency, prices, at = Date.now() } = await getPrices(typeId, chosen.id);
+  if (!prices.length) return { low: null, at };
   const amounts = prices.map((p) => Number(p.price));
   const year = mine || issues.length === 1 ? "" : String(chosen.year ?? "");
-  return { low: Math.min(...amounts), high: Math.max(...amounts), currency, year };
+  return { low: Math.min(...amounts), high: Math.max(...amounts), currency, year, at };
 }
 
 // «¿Cuánto vale?»: los precios se piden solos al abrir la ficha (2 consultas la primera vez, luego guardados 30 días).
@@ -835,6 +853,10 @@ function showHistoryPrice(node, price) {
   node.textContent = year ? `${range} (${year})` : range;
 }
 
+// El precio guardado se enseña siempre; pasados 30 días se busca el nuevo por detrás y se cambia al llegar.
+const PRICE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const needsPrice = (item) => !item.price || !(Date.now() - item.price.at < PRICE_MAX_AGE_MS);
+
 // El metal y el precio que faltan se piden de uno en uno y solo de las monedas que se ven en pantalla.
 // Se guardan con la moneda: el precio gasta 2 consultas y el metal 1 (0 si su ficha está en el móvil), una sola vez.
 let extrasQueue = Promise.resolve();
@@ -862,14 +884,16 @@ async function loadHistoryExtras(wrapper) {
       // se sigue con el precio
     }
   }
-  if (!item.price && pending()) {
+  if (needsPrice(item) && pending()) {
     const node = wrapper.querySelector(".history-price");
     try {
-      const price = await priceSummary(item.type_id, item.year);
+      const fresh = await priceSummary(item.type_id, item.year);
+      // Si ahora no hay precio pero antes sí, se queda el de antes.
+      const price = fresh.low === null && item.price?.low ? { ...item.price, at: fresh.at } : fresh;
       updateHistoryItem(item.type_id, { price });
       showHistoryPrice(node, price);
     } catch {
-      node.textContent = "";
+      if (!item.price) node.textContent = "";
     }
   }
 }
@@ -894,7 +918,7 @@ function renderHistoryItem(item) {
   const price = el("span", "history-price history-price--none", "Buscando precio…");
   if (item.price) showHistoryPrice(price, item.price);
   open.append(metal, price);
-  if (!item.price || item.metal === undefined) {
+  if (needsPrice(item) || item.metal === undefined) {
     wrapper.dataset.typeId = String(item.type_id);
     extrasObserver.observe(wrapper);
   }
@@ -978,7 +1002,18 @@ function renderCollection() {
   loadMissingPrices();
 }
 
+const SYNC_LABELS = {
+  ok: "☁️ Guardadas en tu cuenta",
+  pending: "☁️ Guardando en tu cuenta…",
+  error: "📱 Guardadas en este móvil. Se copiarán en tu cuenta cuando haya conexión.",
+};
+
+function showSyncState() {
+  document.getElementById("collection-sync").textContent = getHistory().length ? SYNC_LABELS[syncState] : "";
+}
+
 function drawCollection() {
+  showSyncState();
   const items = sortItems(getHistory());
   renderSortBar(items.length);
   const empty = items.length === 0;
@@ -1008,7 +1043,7 @@ function initHistory() {
     const count = getHistory().length;
     const what = count === 1 ? "tu moneda guardada" : `tus ${count} monedas guardadas`;
     if (!window.confirm(`¿Borrar ${what}?`)) return;
-    if (!window.confirm(`⚠️ ¿Seguro del todo? Vas a perder ${what} y no se puede deshacer.`)) return;
+    if (!window.confirm(`⚠️ ¿Seguro del todo? Vas a perder ${what} en todos tus dispositivos y no se puede deshacer.`)) return;
     clearHistory();
     renderCollection();
   });
@@ -1291,7 +1326,9 @@ function initAutoUpdate() {
   }
   // Al volver a la app (estaba en segundo plano o guardada por el navegador).
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") updateApp();
+    if (document.visibilityState !== "visible") return;
+    updateApp();
+    syncNow();
   });
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) updateApp();

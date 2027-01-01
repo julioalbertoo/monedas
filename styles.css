@@ -914,6 +914,12 @@ input[type="text"]:focus {
   padding: 8px 0;
 }
 
+.view .sync-note {
+  margin: 24px 0 0;
+  font-size: 0.95rem;
+  text-align: center;
+}
+
 .sort-bar {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
