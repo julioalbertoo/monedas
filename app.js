@@ -6,7 +6,7 @@ import { prepareImage } from "./imaging.js";
 import { rankCandidates } from "./scoring.js";
 import { withFlag } from "./flags.js";
 import { cachedSpanish, translateMarked } from "./translate.js";
-import { getHistory, addToHistory, removeFromHistory, clearHistory, isInHistory } from "./history.js";
+import { getHistory, addToHistory, removeFromHistory, clearHistory, isInHistory, setHistoryPrice } from "./history.js";
 
 // Mensajes sencillos (la usuaria es una persona mayor): sin detalles de cómo se busca por dentro.
 const SEARCH_STEP_LABELS = {
@@ -573,6 +573,27 @@ async function showPrices(out, typeId, issue, issues) {
   }
 }
 
+// Siempre se enseña un precio: el del año de la foto o, si no se sabe, el del primer año (mine: false).
+// Mejor una tirada normal que una de cartera o de prueba, que valen más y casi nadie tiene.
+function chooseIssue(issues, myYear) {
+  const sameYear = issues.filter((issue) => myYear && String(issue.year) === String(myYear));
+  const pool = sameYear.length ? sameYear : issues;
+  return { chosen: pool.find((issue) => !issue.special) || pool[0], mine: sameYear.length > 0 };
+}
+
+// Resumen para «Mis monedas»: del precio más bajo (más gastada) al más alto (sin circular).
+// low null: Numista no tiene precio. year: solo si no es seguro que sea el año de la moneda.
+async function priceSummary(typeId, myYear) {
+  const issues = await getIssues(typeId);
+  if (!issues.length) return { low: null };
+  const { chosen, mine } = chooseIssue(issues, myYear);
+  const { currency, prices } = await getPrices(typeId, chosen.id);
+  if (!prices.length) return { low: null };
+  const amounts = prices.map((p) => Number(p.price));
+  const year = mine || issues.length === 1 ? "" : String(chosen.year ?? "");
+  return { low: Math.min(...amounts), high: Math.max(...amounts), currency, year };
+}
+
 // «¿Cuánto vale?»: los precios se piden solos al abrir la ficha (2 consultas la primera vez, luego guardados 30 días).
 // myYear: el año que leyó Gemini en la foto (o el guardado en «Mis monedas»), para elegirlo solo.
 function pricePanel(typeId, myYear) {
@@ -604,12 +625,7 @@ function pricePanel(typeId, myYear) {
       out.replaceChildren(el("p", "price-note", "Numista no tiene precios de esta moneda."));
       return;
     }
-    // Siempre se enseña un precio: el del año de la foto o, si no se sabe, el del primer año.
-    // Mejor una tirada normal que una de cartera o de prueba, que valen más y casi nadie tiene.
-    const sameYear = issues.filter((issue) => myYear && String(issue.year) === String(myYear));
-    const pool = sameYear.length ? sameYear : issues;
-    const chosen = pool.find((issue) => !issue.special) || pool[0];
-    const mine = sameYear.length > 0;
+    const { chosen, mine } = chooseIssue(issues, myYear);
     const prices = el("div");
     // El precio cambia mucho según el año: con varios, se deja elegir.
     if (issues.length > 1) {
@@ -802,6 +818,44 @@ function historyItemToCandidate(item) {
   };
 }
 
+function showHistoryPrice(node, price) {
+  node.classList.toggle("history-price--none", price.low === null);
+  if (price.low === null) {
+    node.textContent = "Sin precio en Numista";
+    return;
+  }
+  const { low, high, currency, year } = price;
+  const range = low === high ? money(high, currency) : `${number(low, low < 10 ? 2 : 0)}–${money(high, currency)}`;
+  node.textContent = year ? `${range} (${year})` : range;
+}
+
+// Los precios que faltan se piden de uno en uno y solo de las monedas que se ven en pantalla.
+// Cada uno gasta 2 consultas una sola vez: se guarda con la moneda.
+let priceQueue = Promise.resolve();
+
+const priceObserver = new IntersectionObserver((entries) => {
+  for (const { isIntersecting, target } of entries) {
+    if (!isIntersecting) continue;
+    priceObserver.unobserve(target);
+    priceQueue = priceQueue.then(() => loadHistoryPrice(target));
+  }
+});
+
+async function loadHistoryPrice(node) {
+  // Si ya se ha salido de la lista, no se gasta cupo: se pedirá al volver.
+  if (!node.isConnected || activeView() !== "collection") return;
+  const item = getHistory().find((i) => String(i.type_id) === node.dataset.typeId);
+  if (!item) return;
+  try {
+    const price = item.price || (await priceSummary(item.type_id, item.year));
+    if (!item.price) setHistoryPrice(item.type_id, price);
+    showHistoryPrice(node, price);
+  } catch {
+    // Sin conexión o sin cupo: se deja en blanco y se vuelve a intentar la próxima vez que se abra la lista.
+    node.textContent = "";
+  }
+}
+
 function renderHistoryItem(item) {
   const wrapper = el("div", "history-item");
 
@@ -811,6 +865,15 @@ function renderHistoryItem(item) {
   open.append(trEl("span", "history-title", item.title));
   const meta = [item.issuer && withFlag(item.issuer), item.years].filter(Boolean).join(" · ");
   if (meta) open.append(el("span", "history-meta", meta));
+  const price = el("span", "history-price", "Buscando precio…");
+  if (item.price) {
+    showHistoryPrice(price, item.price);
+  } else {
+    price.classList.add("history-price--none");
+    price.dataset.typeId = String(item.type_id);
+    priceObserver.observe(price);
+  }
+  open.append(price);
   open.addEventListener("click", () => openDetail(historyItemToCandidate(item), { returnView: "collection" }));
 
   wrapper.append(open);
@@ -828,6 +891,7 @@ function renderCollection() {
       ? "1 moneda"
       : `${items.length} monedas`;
   const grid = document.getElementById("history-grid");
+  priceObserver.disconnect();
   grid.replaceChildren(...items.map(renderHistoryItem));
   translateMarked(grid);
 }
