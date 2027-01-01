@@ -980,11 +980,9 @@ function drawCollection() {
   const empty = items.length === 0;
   document.getElementById("collection-empty").hidden = !empty;
   document.getElementById("history-clear").hidden = empty;
-  document.getElementById("collection-count").textContent = empty
-    ? ""
-    : items.length === 1
-      ? "1 moneda"
-      : `${items.length} monedas`;
+  // Título y número en una sola línea: «Mis 7 monedas».
+  document.getElementById("collection-title").textContent =
+    items.length === 1 ? "Mi moneda" : empty ? "Mis monedas" : `Mis ${items.length} monedas`;
   const grid = document.getElementById("history-grid");
   extrasObserver.disconnect();
   grid.replaceChildren(...items.map(renderHistoryItem));
