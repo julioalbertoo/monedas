@@ -35,7 +35,7 @@ const SYSTEM_PROMPT =
   "Usa null en cualquier campo que no puedas deducir con certeza. " +
   "confidence es un número entre 0 y 1 que indica cuánto confías en tu lectura global.";
 
-const MODEL_TIMEOUT_MS = 45000;
+const MODEL_TIMEOUT_MS = 15000;
 
 function userText(count) {
   return count > 1 ? "Las dos fotos son las dos caras de la misma moneda. Identifícala." : "Identifica esta moneda.";
