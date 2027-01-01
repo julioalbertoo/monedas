@@ -914,6 +914,31 @@ input[type="text"]:focus {
   padding: 8px 0;
 }
 
+.sort-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.sort-bar[hidden] {
+  display: none;
+}
+
+.sort-bar button.secondary {
+  min-height: 48px;
+  margin: 0;
+  padding: 8px 6px;
+  font-size: 1rem;
+  white-space: nowrap;
+}
+
+.sort-bar button.secondary[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
 .history-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);

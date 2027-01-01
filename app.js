@@ -882,7 +882,8 @@ function renderHistoryItem(item) {
   open.type = "button";
   open.append(coinImg("history-cover", [item.thumb, item.reverseThumb]));
   open.append(trEl("span", "history-title", item.title));
-  const meta = [item.issuer && withFlag(item.issuer), item.years].filter(Boolean).join(" · ");
+  // El año de la moneda si se leyó en la foto; si no, los años en que se hizo.
+  const meta = [item.issuer && withFlag(item.issuer), item.year || item.years].filter(Boolean).join(" · ");
   if (meta) open.append(el("span", "history-meta", meta));
   const metal = el("span", "history-metal");
   showHistoryMetal(metal, item.metal);
@@ -899,8 +900,83 @@ function renderHistoryItem(item) {
   return wrapper;
 }
 
+// Orden del listado. descending: de mayor a menor; al tocar otra vez el mismo botón se le da la vuelta.
+let collectionSort = { by: "recent", descending: true };
+const SORT_LABELS = { recent: "Últimas", price: "Precio", year: "Año" };
+
+// Valor por el que se ordena, o null si no se sabe (esas monedas van siempre al final).
+function sortValue(item, by) {
+  // Del precio se mira el más alto, el de la moneda mejor conservada.
+  if (by === "price") return item.price?.high ?? null;
+  // El año leído en la foto o, si no se sabe, el primero en que se hizo.
+  const match = /-?\d+/.exec(String(item.year || item.years || ""));
+  return match ? Number(match[0]) : null;
+}
+
+// El historial ya viene con las últimas añadidas primero; a igual valor se respeta ese orden.
+function sortItems(items) {
+  const { by, descending } = collectionSort;
+  if (by === "recent") return items;
+  return items
+    .map((item) => ({ item, value: sortValue(item, by) }))
+    .sort((a, b) => {
+      if (a.value === null || b.value === null) return Number(a.value === null) - Number(b.value === null);
+      return descending ? b.value - a.value : a.value - b.value;
+    })
+    .map(({ item }) => item);
+}
+
+function renderSortBar(count) {
+  const bar = document.getElementById("collection-sort");
+  bar.hidden = count < 2;
+  for (const button of bar.querySelectorAll("button")) {
+    const { sort } = button.dataset;
+    const active = sort === collectionSort.by;
+    button.setAttribute("aria-pressed", String(active));
+    const arrow = active && sort !== "recent" ? (collectionSort.descending ? " ↓" : " ↑") : "";
+    button.textContent = SORT_LABELS[sort] + arrow;
+  }
+}
+
+// Para ordenar por precio hacen falta todos: se piden los que falten (también los que no se ven) y se reordena al final.
+let priceSortRun = 0;
+async function loadMissingPrices() {
+  const run = ++priceSortRun;
+  const status = document.getElementById("collection-sort-status");
+  const missing = getHistory().filter((item) => !item.price);
+  status.hidden = true;
+  if (collectionSort.by !== "price" || !missing.length) return;
+  const wanted = () => run === priceSortRun && activeView() === "collection";
+  status.hidden = false;
+  for (const [index, { type_id: typeId }] of missing.entries()) {
+    status.textContent = `Buscando precios para ordenar… ${index + 1} de ${missing.length}`;
+    let failed = false;
+    extrasQueue = extrasQueue.then(async () => {
+      const item = wanted() && getHistory().find((i) => String(i.type_id) === String(typeId));
+      if (!item || item.price) return;
+      try {
+        updateHistoryItem(typeId, { price: await priceSummary(typeId, item.year) });
+      } catch {
+        failed = true;
+      }
+    });
+    await extrasQueue;
+    if (!wanted()) return;
+    // Sin conexión o sin cupo: se ordena con los que haya.
+    if (failed) break;
+  }
+  status.hidden = true;
+  drawCollection();
+}
+
 function renderCollection() {
-  const items = getHistory();
+  drawCollection();
+  loadMissingPrices();
+}
+
+function drawCollection() {
+  const items = sortItems(getHistory());
+  renderSortBar(items.length);
   const empty = items.length === 0;
   document.getElementById("collection-empty").hidden = !empty;
   document.getElementById("history-clear").hidden = empty;
@@ -916,6 +992,14 @@ function renderCollection() {
 }
 
 function initHistory() {
+  document.getElementById("collection-sort").addEventListener("click", (event) => {
+    const by = event.target.closest("button")?.dataset.sort;
+    if (!by) return;
+    // Al empezar: el precio de mayor a menor y el año del más antiguo al más nuevo.
+    const descending = by === collectionSort.by ? !collectionSort.descending : by !== "year";
+    collectionSort = { by, descending };
+    renderCollection();
+  });
   document.getElementById("collection-start").addEventListener("click", () => showView("capture"));
   document.getElementById("history-clear").addEventListener("click", () => {
     // Doble confirmación: el botón está al final de la lista y borrar no tiene vuelta atrás.
