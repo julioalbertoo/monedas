@@ -899,10 +899,13 @@ function renderCollection() {
 function initHistory() {
   document.getElementById("collection-start").addEventListener("click", () => showView("capture"));
   document.getElementById("history-clear").addEventListener("click", () => {
-    if (window.confirm("¿Borrar todas tus monedas guardadas? No se puede deshacer.")) {
-      clearHistory();
-      renderCollection();
-    }
+    // Doble confirmación: el botón está al final de la lista y borrar no tiene vuelta atrás.
+    const count = getHistory().length;
+    const what = count === 1 ? "tu moneda guardada" : `tus ${count} monedas guardadas`;
+    if (!window.confirm(`¿Borrar ${what}?`)) return;
+    if (!window.confirm(`⚠️ ¿Seguro del todo? Vas a perder ${what} y no se puede deshacer.`)) return;
+    clearHistory();
+    renderCollection();
   });
 }
 
