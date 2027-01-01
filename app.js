@@ -451,14 +451,105 @@ const GRADES = [
 const money = (amount, currency) =>
   Number(amount).toLocaleString("es-ES", { style: "currency", currency, maximumFractionDigits: amount < 10 ? 2 : 0 });
 
+// Años que se miran cada vez que se pulsa el botón de otros años: cada uno gasta 1 consulta.
+const OTHER_YEARS_STEP = 6;
+
+// Tabla de referencia: año, estado y precio. Un estado por fila, para que quepa a lo ancho del móvil.
+function otherYearsTable(rows) {
+  const sorted = [...rows].sort((a, b) => (a.issue.year ?? Infinity) - (b.issue.year ?? Infinity));
+  const table = el("table", "price-table");
+  const head = el("tr");
+  head.append(el("th", null, "Año"), el("th", null, "Estado"), el("th", null, "Precio"));
+  const thead = el("thead");
+  thead.append(head);
+  table.append(thead);
+  for (const { issue, currency, byGrade } of sorted) {
+    const body = el("tbody");
+    const grades = GRADES.filter(([grade]) => byGrade.has(grade));
+    for (const [index, [grade, name, code]] of grades.entries()) {
+      const row = el("tr");
+      if (index === 0) {
+        const year = el("th", null, issue.label);
+        year.scope = "rowgroup";
+        year.rowSpan = grades.length;
+        row.append(year);
+      }
+      const state = el("td", null, name);
+      state.append(el("span", "price-grade", ` (${code})`));
+      row.append(state, el("td", null, money(byGrade.get(grade), currency)));
+      body.append(row);
+    }
+    table.append(body);
+  }
+  return table;
+}
+
+// Cuando el año de la moneda no tiene precio: busca los de los años más cercanos, de 6 en 6 y solo al pulsar.
+function otherYears(typeId, issue, issues) {
+  const distance = (i) => (i.year && issue.year ? Math.abs(i.year - issue.year) : Infinity);
+  const pending = issues
+    .filter((i) => i !== issue && !i.special)
+    .map((i) => ({ i, d: distance(i) }))
+    .sort((a, b) => (a.d === b.d ? 0 : a.d - b.d))
+    .map(({ i }) => i);
+  const box = el("div");
+  if (!pending.length) return box;
+  const result = el("div");
+  const status = el("p", "status");
+  status.hidden = true;
+  const button = el("button", "secondary", "📊 Ver precios de otros años");
+  button.type = "button";
+  const rows = [];
+  let looked = 0;
+  button.addEventListener("click", async () => {
+    button.hidden = true;
+    status.hidden = false;
+    status.className = "status loading";
+    status.textContent = "Buscando precios de otros años…";
+    let failed = false;
+    try {
+      for (let n = 0; n < OTHER_YEARS_STEP && pending.length; n += 1) {
+        const { currency, prices } = await getPrices(typeId, pending[0].id);
+        const other = pending.shift();
+        looked += 1;
+        if (prices.length) rows.push({ issue: other, currency, byGrade: new Map(prices.map((p) => [p.grade, p.price])) });
+        // Si ya se ha cerrado la ficha o elegido otro año, no se gastan más consultas.
+        if (!box.isConnected) return;
+      }
+    } catch (err) {
+      failed = true;
+      status.className = "status";
+      showError(status, `No he podido ver los precios: ${err.message}`, err.authError);
+    }
+    if (rows.length) {
+      result.replaceChildren(
+        el("p", "price-sub", "Precios de otros años, como referencia"),
+        otherYearsTable(rows),
+        el("p", "price-note", "El tuyo puede valer bastante más o menos: cambia mucho según el año. Al vender, suelen pagar menos.")
+      );
+    }
+    if (!failed) {
+      status.className = "status";
+      status.hidden = rows.length > 0;
+      const where = looked === 1 ? "He mirado otra tirada y tampoco tiene" : `He mirado ${looked} tiradas cercanas y tampoco tienen`;
+      status.textContent = `${where} precio.`;
+    }
+    button.textContent = failed ? "↻ Intentarlo otra vez" : `Mirar más años (quedan ${pending.length})`;
+    button.hidden = !pending.length;
+  });
+  box.append(result, status, button);
+  return box;
+}
+
 // Tabla de precios de un año. Cada año nuevo gasta 1 consulta (luego se guarda 30 días).
-async function showPrices(out, typeId, issue) {
+// issues: todos los años de la moneda, para ofrecer otros si este no tiene precio.
+async function showPrices(out, typeId, issue, issues) {
   const status = el("p", "status loading", "Buscando precios…");
   out.replaceChildren(status);
   try {
     const { currency, prices } = await getPrices(typeId, issue.id);
     if (!prices.length) {
-      out.replaceChildren(el("p", "price-note", `Numista no tiene precios de ${issue.year ? `${issue.year}` : "esta moneda"}.`));
+      out.replaceChildren(el("p", "price-note", `Numista no tiene precios de ${issue.year ? `${issue.year}` : "esta moneda"}.`), otherYears(typeId, issue, issues));
       return;
     }
     const byGrade = new Map(prices.map((p) => [p.grade, p.price]));
@@ -528,13 +619,13 @@ function pricePanel(typeId, myYear) {
       for (const issue of issues) select.append(new Option(issue.label, issue.id, false, issue === chosen));
       select.addEventListener("change", () => {
         const issue = issues.find((i) => String(i.id) === select.value);
-        if (issue) showPrices(prices, typeId, issue);
+        if (issue) showPrices(prices, typeId, issue, issues);
       });
       box.insertBefore(label, out);
       box.insertBefore(select, out);
     }
     out.replaceChildren(prices);
-    showPrices(prices, typeId, chosen);
+    showPrices(prices, typeId, chosen, issues);
   };
   button.addEventListener("click", load);
   load();

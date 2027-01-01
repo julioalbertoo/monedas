@@ -1133,6 +1133,52 @@ select.price-year {
   color: var(--mint-text);
 }
 
+.view .price-sub {
+  margin: 18px 0 8px;
+  font-weight: 800;
+}
+
+.price-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 1rem;
+}
+
+.price-table th,
+.price-table td {
+  padding: 8px 6px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.price-table th:first-child {
+  padding-left: 0;
+}
+
+.price-table thead th {
+  color: var(--muted);
+}
+
+.price-table tbody {
+  border-top: 1px solid #cfeadd;
+}
+
+.price-table th:last-child,
+.price-table td:last-child {
+  padding-right: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.price-table td:last-child {
+  font-weight: 800;
+  color: var(--mint-text);
+}
+
+.price-panel button.secondary {
+  margin-top: 14px;
+}
+
 .view .price-note {
   margin: 14px 0 0;
   font-size: 1rem;
